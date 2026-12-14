@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Просмотр схем</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Схемы">
+<meta name="theme-color" content="#1c262c">
+<style>
+  :root { color-scheme:light;
+    --bg:#eceeec; --panel:#fff; --raise:#f6f7f6; --ink:#172026; --mute:#5c676e; --line:#d6dbd8; --soft:#e9ecea;
+    --acc:#e8590c; --acc-ink:#fff; --acc2:#fdeee4; --top:#1c262c; --top-ink:#e8edef; --field:#fff; --stage:#cdd3cf; --sheet:none; }
+  [data-theme=dark] { color-scheme:dark;
+    --bg:#0e1316; --panel:#151c20; --raise:#1b2328; --ink:#dfe6e9; --mute:#8a979e; --line:#27323a; --soft:#1f292f;
+    --acc:#ff7b35; --acc-ink:#140c07; --acc2:#2c1b12; --top:#0a0f11; --top-ink:#dfe6e9; --field:#1b2328; --stage:#080b0d;
+    --sheet:invert(.9) hue-rotate(180deg); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font:14px/1.4 "Segoe UI", Roboto, system-ui, sans-serif; color:var(--ink); background:var(--bg); -webkit-tap-highlight-color:transparent; }
+  body { display:grid; grid-template-columns:390px 1fr; grid-template-rows:auto 1fr; height:100vh; }
+  .mono { font-family:Consolas, "Roboto Mono", ui-monospace, monospace; }
+  svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+  header { grid-column:1/3; display:flex; gap:10px; align-items:center; padding:10px 14px; background:var(--top); color:var(--top-ink); }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:700; letter-spacing:.2px; white-space:nowrap; margin-right:4px; }
+  .brand i { width:26px; height:26px; border-radius:6px; background:var(--acc); color:var(--acc-ink); display:grid; place-items:center; font:700 12px/1 Consolas, monospace; font-style:normal; }
+  .search { flex:1; max-width:560px; display:flex; align-items:center; gap:8px; background:var(--field); color:var(--ink); border-radius:8px; padding:0 10px; border:1px solid transparent; }
+  .search:focus-within { border-color:var(--acc); }
+  .search svg { color:var(--mute); }
+  #q { flex:1; min-width:0; font:inherit; padding:9px 0; border:0; outline:0; background:none; color:inherit; }
+  #q::-webkit-search-cancel-button { display:none; }
+  #clr { display:none; border:0; background:none; padding:4px; color:var(--mute); }
+  .search.has #clr { display:block; }
+  .filters { display:flex; gap:8px; align-items:center; }
+  .fld { display:flex; flex-direction:column; gap:1px; min-width:0; }
+  .fld span { font-size:10px; text-transform:uppercase; letter-spacing:.6px; opacity:.6; padding-left:2px; }
+  .fld select { max-width:230px; }
+  select, button, input[type=number] { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink); }
+  header select { border-color:transparent; }
+  button { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  button:hover { border-color:var(--acc); }
+  #exl { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; font-size:13px; cursor:pointer; padding:7px 11px; border-radius:20px; border:1px solid #ffffff33; user-select:none; }
+  #exl input { display:none; }
+  #exl:has(input:checked) { background:var(--acc); border-color:var(--acc); color:var(--acc-ink); }
+  #theme { background:none; border-color:#ffffff33; color:var(--top-ink); padding:7px 9px; }
+  .ico { padding:7px 9px; }
+
+  #side { display:flex; flex-direction:column; min-height:0; border-right:1px solid var(--line); background:var(--panel); }
+  #info { padding:9px 14px; color:var(--mute); font-size:12.5px; border-bottom:1px solid var(--line); background:var(--raise); }
+  #list { overflow:auto; flex:1; }
+  .row { display:flex; gap:12px; padding:10px 14px; border-bottom:1px solid var(--soft); cursor:pointer; }
+  .row:hover { background:var(--raise); }
+  .row.on { background:var(--acc2); box-shadow:inset 3px 0 var(--acc); }
+  .num { flex:none; width:56px; height:28px; padding:0 6px; border-radius:6px; background:var(--soft); color:var(--ink); display:grid; place-items:center; font:600 13px/1 Consolas, "Roboto Mono", monospace; }
+  .row.on .num { background:var(--acc); color:var(--acc-ink); }
+  .body { min-width:0; flex:1; }
+  .row .t { font-weight:600; word-break:break-word; }
+  .row .m { color:var(--mute); font-size:12.5px; word-break:break-word; }
+  .row .x { font-size:12.5px; margin-top:3px; word-break:break-word; }
+  .row .x i { font-style:normal; color:var(--mute); font-family:Consolas, "Roboto Mono", monospace; font-size:11.5px; }
+  .tag { display:inline-block; font-size:11px; color:var(--mute); border:1px solid var(--line); border-radius:10px; padding:0 7px; margin:3px 4px 0 0; }
+  .cnt { display:inline-block; font-size:11px; font-weight:700; color:var(--acc); background:var(--acc2); border-radius:9px; padding:0 7px; margin-left:6px; vertical-align:1px; }
+  .grp { padding:10px 14px 6px; font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--mute); background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
+
+  #view { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  #bar { display:flex; gap:6px; align-items:center; padding:7px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .grpb { display:inline-flex; align-items:center; gap:4px; }
+  #title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 6px; }
+  #title small { color:var(--mute); font-family:Consolas, "Roboto Mono", monospace; }
+  #go { width:64px; text-align:center; }
+  #of { color:var(--mute); font-size:13px; white-space:nowrap; }
+  #stage { flex:1; position:relative; overflow:hidden; background:var(--stage); cursor:grab; touch-action:none; }
+  #stage.drag { cursor:grabbing; }
+  #pane { position:absolute; left:0; top:0; transform-origin:0 0; background:#fff; box-shadow:0 4px 24px #0004; }
+  #pane img { display:block; user-select:none; -webkit-user-drag:none; filter:var(--sheet); }
+  .mk { position:absolute; width:calc(30px / var(--k)); height:calc(30px / var(--k)); margin:calc(-15px / var(--k)) 0 0 calc(-15px / var(--k));
+        border:calc(3px / var(--k)) solid var(--acc); border-radius:50%; background:#e8590c22; pointer-events:none; }
+  .mk.cur { animation:p 1s ease-in-out 3; border-color:#e03131; }
+  @keyframes p { 50% { transform:scale(1.8); } }
+  #empty { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); padding:24px; text-align:center; }
+  #empty div { max-width:360px; }
+  #empty b { display:block; color:var(--ink); font-size:16px; margin-bottom:6px; }
+  #back { display:none; }
+  #hitnav { display:none; align-items:center; gap:4px; white-space:nowrap; padding:2px; border-radius:10px; background:var(--acc2); }
+  #hitnav.on { display:inline-flex; }
+  #hitnav button { border-color:transparent; background:none; padding:6px 8px; }
+  #hpos { min-width:66px; text-align:center; color:var(--ink); font-size:13px; font-weight:600; }
+
+  /* телефон: список и лист по очереди на весь экран */
+  @media (max-width: 800px) {
+    html, body { font-size:15px; }
+    body { grid-template-columns:1fr; height:100dvh; }
+    header { grid-column:1; flex-wrap:wrap; gap:8px; padding:8px 10px 10px; }
+    .brand { display:none; }
+    .search { order:1; flex:1 1 0; max-width:none; }
+    #q { padding:11px 0; font-size:16px; }
+    #theme { order:2; padding:10px; }
+    .filters { order:3; flex:1 1 100%; gap:6px; }
+    .fld { flex:1 1 0; }
+    .fld select { max-width:none; width:100%; padding:9px 8px; }
+    #exl { align-self:flex-end; padding:9px 12px; }
+    .row { padding:12px 12px; }
+    #view { display:none; }
+    body.sheet #side { display:none; }
+    body.sheet #view { display:flex; }
+    #back { display:inline-flex; }
+    #bar { flex-wrap:wrap; gap:6px; padding:6px 8px; }
+    #title { flex:1 1 100%; order:-1; white-space:normal; font-size:13px; padding:2px 2px 0; }
+    button, input[type=number] { min-height:40px; }
+    .ico { padding:8px 11px; }
+    #go { width:56px; }
+    body.sheet .filters { display:none; }   /* на листе — только поиск, листу больше места */
+    #zin, #zout { display:none; }           /* масштаб — двумя пальцами */
+    #back { padding:8px 10px; }
+    #hitnav { order:5; flex:1 1 100%; justify-content:space-between; }
+    #hitnav button { padding:8px 16px; }
+    .zoom { margin-left:auto; }
+  }
+  [hidden] { display:none !important; }
+  #base { background:none; border-color:#ffffff33; color:var(--top-ink); padding:7px 11px; }
+  #setup { position:fixed; inset:0; z-index:9; display:grid; place-items:center; padding:16px; background:var(--bg); }
+  #setup form { width:100%; max-width:420px; display:flex; flex-direction:column; gap:12px; padding:22px; border-radius:14px; background:var(--panel); border:1px solid var(--line); }
+  #setup b { font-size:18px; }
+  #setup p { margin:0; color:var(--mute); }
+  #setup input { font:inherit; font-size:16px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--ink); }
+  #setup progress { width:100%; accent-color:var(--acc); }
+  #serr { color:#e03131; min-height:1em; }
+  #sgo { background:var(--acc); color:var(--acc-ink); border-color:var(--acc); font-weight:600; padding:11px; }
+  kbd { font:12px monospace; background:var(--soft); border:1px solid var(--line); border-radius:3px; padding:0 4px; }
+</style>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");</script>
+</head>
+<body>
+<header>
+  <div class="brand"><i>СХ</i>Просмотр схем</div>
+  <label class="search" id="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Обозначение, провод, слово…" autofocus autocomplete="off">
+    <button id="clr" type="button" title="Очистить"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label>
+  <div class="filters">
+    <label class="fld"><span>Схема</span><select id="sch"></select></label>
+    <label class="fld"><span>Раздел</span><select id="kind" title="Раздел: кабельные журналы, силовые шкафы, PLC…"></select></label>
+    <label id="exl" title="QF1 найдёт только QF1, без QF12 и 1-QF1"><input type="checkbox" id="exact">Целиком</label>
+  </div>
+  <button id="base" hidden title="Загрузить другую базу">База</button>
+  <button id="theme" title="Светлая / тёмная тема"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+</header>
+<aside id="side">
+  <div id="info"></div>
+  <div id="list"></div>
+</aside>
+<main id="view">
+  <div id="bar">
+    <button id="back" title="К списку"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Список</button>
+    <span class="grpb">
+      <button id="prev" class="ico" title="Предыдущий лист (←)"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <input id="go" type="number" min="1" title="Номер листа, Enter"><span id="of"></span>
+      <button id="next" class="ico" title="Следующий лист (→)"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+    </span>
+    <span id="hitnav"><button id="hprev" title="Предыдущее совпадение (Shift+Enter)"><svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg></button><span id="hpos"></span><button id="hnext" title="Следующее совпадение (Enter)"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></span>
+    <div id="title"></div>
+    <span class="grpb zoom">
+      <button id="zout" class="ico" title="Уменьшить (−)"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      <button id="zin" class="ico" title="Увеличить (+)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button id="fit" class="ico" title="Весь лист (0)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </span>
+  </div>
+  <div id="stage"><div id="pane"><img id="img" alt=""></div><div id="empty"><div><b>Выберите лист или найдите надпись</b>Введите обозначение, номер провода или кабеля. На листе нажмите на надпись — найдутся все листы, где она есть.</div></div></div>
+</main>
+<div id="setup" hidden><form id="sform">
+  <b>База схем</b>
+  <p>Выберите файл базы <span class="mono">схемы.база</span> и введите пароль. База скопируется в память устройства, дальше всё работает без интернета.</p>
+  <input type="file" id="sfile">
+  <input type="password" id="spwd" inputmode="numeric" placeholder="Пароль" autocomplete="off">
+  <progress id="sbar" max="1" value="0" hidden></progress>
+  <div id="serr"></div>
+  <button id="sgo">Загрузить</button>
+  <button type="button" id="sno" hidden>Отмена</button>
+</form></div>
+<script>
+"use strict";
+let IMG = p => Promise.resolve(p);   // картинка листа: путь к файлу, в веб-версии — из памяти браузера
+function main(DATA) {
+const S = DATA.schemes;              // [{name, sheets:[[код, наименование, [разделы]]], t:[[лист, x‰, y‰, текст]]}]
+const $ = id => document.getElementById(id);
+// Кириллица, похожая на латиницу (КМ ↔ KM), и регистр приводятся к одному виду и в запросе, и в базе.
+const LOOK = { А:"A", В:"B", Е:"E", Ё:"E", К:"K", М:"M", Н:"H", О:"O", Р:"P", С:"C", Т:"T", Х:"X", У:"Y" };
+const norm = s => s.toUpperCase().replace(/[АВЕЁКМНОРСТХУ]/g, c => LOOK[c]).replace(/\s+/g, " ").trim();
+const zone = (x, y) => Math.min(Math.floor(x / 100), 9) + "ABCDEFGH"[Math.min(Math.floor((1000 - y) / 125), 7)];
+console.assert(zone(50, 990) === "0A" && zone(950, 10) === "9H" && norm("км1 ") === "KM1");
+
+S.forEach(s => s.n = s.t.map(r => norm(r[3])));
+const sch = $("sch");
+sch.innerHTML = `<option value="-1">Все схемы</option>` + S.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.name)}</option>`).join("");
+const kind = $("kind"), kcount = DATA.kinds.map((_, i) => S.reduce((n, s) => n + s.sheets.filter(x => x[2].includes(i)).length, 0));
+kind.innerHTML = `<option value="-1">Все разделы</option>` + DATA.kinds.map((k, i) => kcount[i] ? `<option value="${i}">${esc(k)} (${kcount[i]})</option>` : "").join("");
+const ok = (si, l) => { const k = +kind.value; return k < 0 || S[si].sheets[l - 1][2].includes(k); };  // лист в выбранном разделе
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]); }
+
+let hits = [], groups = [], cur = null, alt = "", hi = -1;  // hits — по порядку листов; hi — текущее совпадение
+const MAXG = 300;   // листов в списке
+const SEP = " ,;:()/";  // границы обозначения для «целиком» (дефис не граница: 1-QF1 ≠ QF1)
+
+function at(t, q, exact) {
+  let p = t.indexOf(q);
+  if (!exact) return p;
+  for (; p >= 0; p = t.indexOf(q, p + 1)) {
+    const a = t[p - 1], b = t[p + q.length];
+    if ((a === undefined || SEP.includes(a)) && (b === undefined || SEP.includes(b))) return p;
+  }
+  return -1;
+}
+console.assert(at("1-QF1", "QF1", true) < 0 && at("QF12", "QF1", true) < 0 && at("QF1 25A", "QF1", true) === 0 && at("QF12", "QF1", false) === 0);
+
+function search() {
+  const q0 = norm($("q").value);
+  $("sbox").classList.toggle("has", !!q0);
+  find(q0);
+  // на бирке кабеля спереди бывает номер, на листе его нет
+  alt = !hits.length && /^\d+[A-Z]/.test(q0) ? q0.replace(/^\d+/, "") : "";
+  if (alt) find(alt);
+  hi = cur ? hits.findIndex(h => h.s === cur.s && h.r[0] === cur.sheet) : -1;
+  render();
+  markers();
+  nav();
+}
+
+function find(q) {
+  const only = +sch.value, exact = $("exact").checked, by = new Map();
+  if (q) S.forEach((s, si) => {
+    if (only >= 0 && si !== only) return;
+    s.n.forEach((t, i) => {
+      const p = at(t, q, exact);
+      if (p < 0 || !ok(si, s.t[i][0])) return;
+      // ранг: точное совпадение, затем совпадение с начала слова, затем любое
+      const rank = t === q ? 0 : (p === 0 || /[\s\-\/.:(]/.test(t[p - 1])) ? 1 : 2, r = s.t[i], key = si + "/" + r[0];
+      if (!by.has(key)) by.set(key, { s: si, l: r[0], rank, hits: [] });
+      const g = by.get(key); g.rank = Math.min(g.rank, rank); g.hits.push({ s: si, r, rank });
+    });
+  });
+  groups = [...by.values()].sort((a, b) => a.rank - b.rank || a.s - b.s || a.l - b.l);
+  groups.forEach(g => g.hits.sort((a, b) => a.rank - b.rank || b.r[2] - a.r[2] || a.r[1] - b.r[1]));  // на листе: сверху вниз, слева направо
+  hits = groups.flatMap(g => g.hits);
+}
+
+function render() {
+  const list = $("list"), q = $("q").value.trim(), only = +sch.value;
+  if (!q) {   // без запроса — оглавление листов
+    let h = "", n = 0;
+    S.forEach((s, si) => {
+      if (only >= 0 && si !== only) return;
+      const m = s.sheets.filter((_, k) => ok(si, k + 1)).length;
+      if (!m) return;
+      h += `<div class="grp">${si + 1}. ${esc(s.name)} · ${m} лист.</div>`;
+      s.sheets.forEach(([code, name], k) => { if (!ok(si, k + 1)) return; n++;
+        h += `<div class="row" data-s="${si}" data-l="${k + 1}"><div class="num">${k + 1}</div><div class="body"><div class="t">${esc(name || "—")}</div><div class="m mono">${esc(code || "")}</div><div>${s.sheets[k][2].map(i => `<span class="tag">${esc(DATA.kinds[i])}</span>`).join("")}</div></div></div>`; });
+    });
+    $("info").textContent = `Листов: ${n}. Введите текст для поиска.`;
+    list.innerHTML = h;
+  } else {
+    $("info").textContent = (alt && hits.length ? `«${norm(q)}» на листах нет, показано «${alt}». ` : "") +
+      (hits.length ? `Найдено ${hits.length} надп. на ${groups.length} лист.` + (groups.length > MAXG ? ` Показаны первые ${MAXG} листов — уточните запрос.` : "") : "Ничего не найдено.");
+    let first = 0;
+    list.innerHTML = groups.slice(0, MAXG).map(g => {
+      const nm = S[g.s].sheets[g.l - 1][1], i = first; first += g.hits.length;
+      const ex = g.hits.slice(0, 3).map(h => `${esc(h.r[3])} <i>${zone(h.r[1], h.r[2])}</i>`).join(" · ") + (g.hits.length > 3 ? ` · ещё ${g.hits.length - 3}` : "");
+      return `<div class="row" data-s="${g.s}" data-l="${g.l}" data-i="${i}"><div class="num">${g.s + 1}·${g.l}</div><div class="body"><div class="t">${esc(nm || "Лист " + g.l)}<span class="cnt">${g.hits.length}</span></div><div class="m">Схема ${g.s + 1}, лист ${g.l}</div><div class="x">${ex}</div></div></div>`;
+    }).join("");
+  }
+  highlight();
+}
+
+$("list").onclick = e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  if (row.dataset.i !== undefined) go(+row.dataset.i);
+  else show(+row.dataset.s, +row.dataset.l);
+};
+
+function go(i) {   // перейти к совпадению i (по кругу)
+  if (!hits.length) return;
+  hi = (i + hits.length) % hits.length;
+  const h = hits[hi]; show(h.s, h.r[0], h.r);
+}
+function nav() {
+  $("hitnav").classList.toggle("on", hits.length > 0);
+  $("hpos").textContent = hits.length ? `${hi >= 0 ? hi + 1 : "–"} из ${hits.length}` : "";
+}
+$("hprev").onclick = () => go(hi < 0 ? hits.length - 1 : hi - 1);
+$("hnext").onclick = () => go(hi + 1);
+
+function highlight() {
+  document.querySelectorAll(".row.on").forEach(r => r.classList.remove("on"));
+  if (!cur) return;
+  const r = document.querySelector(`.row[data-s="${cur.s}"][data-l="${cur.sheet}"]`);
+  if (r) { r.classList.add("on"); r.scrollIntoView({ block: "nearest" }); }
+}
+
+// ---- просмотр листа: масштаб колесом, перетаскивание мышью
+const stage = $("stage"), pane = $("pane"), img = $("img");
+let k = 1, tx = 0, ty = 0, W = 4726, H = 3511, focusOn = null;
+function apply() { pane.style.transform = `translate(${tx}px,${ty}px) scale(${k})`; pane.style.setProperty("--k", k); }
+function fit() { const r = stage.getBoundingClientRect(); k = Math.min(r.width / W, r.height / H) * 0.98; tx = (r.width - W * k) / 2; ty = (r.height - H * k) / 2; apply(); }
+function zoomAt(f, cx, cy) { const nk = Math.min(Math.max(k * f, 0.02), 6); tx = cx - (cx - tx) * nk / k; ty = cy - (cy - ty) * nk / k; k = nk; apply(); }
+function center(x, y, kk) { const r = stage.getBoundingClientRect(); k = kk; tx = r.width / 2 - x * W / 1000 * k; ty = r.height / 2 - (1000 - y) * H / 1000 * k; apply(); }
+
+function show(si, l, r) {
+  const s = S[si]; l = Math.min(Math.max(l, 1), s.sheets.length);
+  const same = cur && cur.s === si && cur.sheet === l;
+  cur = { s: si, sheet: l }; focusOn = r || null;
+  const k0 = r ? hits.findIndex(h => h.r === r) : hits.findIndex(h => h.s === si && h.r[0] === l);
+  hi = k0; nav();
+  document.body.classList.add("sheet");
+  $("empty").style.display = "none";
+  $("go").value = l; $("go").max = s.sheets.length; $("of").textContent = "из " + s.sheets.length;
+  const [code, name] = s.sheets[l - 1];
+  $("title").innerHTML = `<b>${esc(name || "Лист " + l)}</b> <small>${esc(code || "")}</small><br><small>Схема ${si + 1}. ${esc(s.name)}</small>`;
+  if (same) { place(); } else { const p = `img/${si + 1}/sheet_${String(l).padStart(3, "0")}.png`; IMG(p).then(u => { if (cur.s === si && cur.sheet === l) img.src = u; }); }
+  highlight();
+}
+img.onload = () => { W = img.naturalWidth; H = img.naturalHeight; pane.style.width = W + "px"; pane.style.height = H + "px"; markers(); place(); };
+img.onerror = () => { $("empty").style.display = "grid"; $("empty").textContent = "Нет картинки листа: " + img.getAttribute("src"); };
+function place() { if (focusOn) center(focusOn[1], focusOn[2], Math.max(k, 0.9 * 2363 / W)); else fit(); markers(); }
+
+function markers() {
+  pane.querySelectorAll(".mk").forEach(m => m.remove());
+  if (!cur) return;
+  for (const h of hits) {
+    if (h.s !== cur.s || h.r[0] !== cur.sheet) continue;
+    const m = document.createElement("div");
+    m.className = "mk" + (h.r === focusOn ? " cur" : "");
+    m.style.left = h.r[1] / 1000 * W + "px"; m.style.top = (1000 - h.r[2]) / 1000 * H + "px";
+    pane.appendChild(m);
+  }
+}
+
+stage.addEventListener("wheel", e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+// один палец/мышь — двигать, два пальца — масштаб и сдвиг
+const pts = new Map();
+let drag = null, pinch = null;
+function grab() {
+  const p = [...pts.values()];
+  drag = p.length === 1 ? { x: p[0].clientX - tx, y: p[0].clientY - ty } : null;
+  pinch = p.length >= 2 ? { d: Math.hypot(p[0].clientX - p[1].clientX, p[0].clientY - p[1].clientY),
+                            cx: (p[0].clientX + p[1].clientX) / 2, cy: (p[0].clientY + p[1].clientY) / 2 } : null;
+  stage.classList.toggle("drag", pts.size > 0);
+}
+let down = null, tapT = 0, tapTimer = null;
+stage.onpointerdown = e => { pts.set(e.pointerId, e); stage.setPointerCapture(e.pointerId); grab(); down = pts.size === 1 ? { x: e.clientX, y: e.clientY, t: Date.now() } : null; };
+stage.onpointermove = e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, e);
+  const p = [...pts.values()];
+  if (pinch && p.length >= 2) {
+    const d = Math.hypot(p[0].clientX - p[1].clientX, p[0].clientY - p[1].clientY);
+    const cx = (p[0].clientX + p[1].clientX) / 2, cy = (p[0].clientY + p[1].clientY) / 2, r = stage.getBoundingClientRect();
+    tx += cx - pinch.cx; ty += cy - pinch.cy;
+    zoomAt(d / pinch.d, cx - r.left, cy - r.top);
+    pinch = { d, cx, cy };
+  } else if (drag) { tx = e.clientX - drag.x; ty = e.clientY - drag.y; apply(); }
+};
+stage.onpointerup = stage.onpointercancel = e => {
+  const was = pts.size; pts.delete(e.pointerId); grab();
+  if (e.type !== "pointerup" || was !== 1 || !down || !cur) return;
+  if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || Date.now() - down.t > 500) return;  // это было перетаскивание
+  const r = stage.getBoundingClientRect(), cx = e.clientX - r.left, cy = e.clientY - r.top;
+  if (Date.now() - tapT < 300) { clearTimeout(tapTimer); tapT = 0; zoomAt(2, cx, cy); return; }  // двойное нажатие — увеличить
+  tapT = Date.now(); tapTimer = setTimeout(() => tapLabel(cx, cy), 300);
+};
+
+// надпись под пальцем: ближайшая к точке нажатия (рамка надписи оценивается по длине текста)
+const bySheet = new Map();
+function labels(si, l) {
+  const key = si + "/" + l;
+  if (!bySheet.has(key)) bySheet.set(key, S[si].t.filter(r => r[0] === l));
+  return bySheet.get(key);
+}
+function nearest(rows, px, py, tol) {   // px, py — пиксели картинки
+  let best = null, bd = tol;
+  for (const r of rows) {
+    const u = W / 2363;   // размеры рамки надписи подобраны для картинки 150 dpi
+    const ax = r[1] / 1000 * W, ay = (1000 - r[2]) / 1000 * H, w = Math.min(r[3].length * 12, 420) * u;
+    const dx = px < ax ? ax - px : px > ax + w ? px - ax - w : 0, dy = py > ay + 4 * u ? py - ay - 4 * u : py < ay - 22 * u ? ay - 22 * u - py : 0;
+    const d = Math.hypot(dx, dy);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+console.assert(nearest([[1, 100, 500, "KA20"], [1, 300, 500, "QF14"]], 0.1 * W + 20, 0.5 * H - 10, 40)[3] === "KA20");
+function tapLabel(cx, cy) {
+  const r = nearest(labels(cur.s, cur.sheet), (cx - tx) / k, (cy - ty) / k, Math.max(24 / k, 8 * W / 2363));
+  if (!r) return;
+  $("q").value = r[3].trim();
+  $("exact").checked = true;
+  search();
+  focusOn = r; hi = hits.findIndex(h => h.r === r); nav(); markers();
+}
+const mid = () => { const r = stage.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+$("zin").onclick = () => zoomAt(1.4, ...mid());
+$("zout").onclick = () => zoomAt(1 / 1.4, ...mid());
+$("fit").onclick = fit;
+window.back = back;
+function back() { if (!document.body.classList.contains("sheet")) return false; document.body.classList.remove("sheet"); return true; }  // телефон: назад к списку
+$("back").onclick = back;
+function step(d) {   // соседний лист той же схемы в выбранном разделе
+  if (!cur) return;
+  for (let l = cur.sheet + d; l >= 1 && l <= S[cur.s].sheets.length; l += d) if (ok(cur.s, l)) return show(cur.s, l);
+}
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
+$("go").onkeydown = e => { if (e.key === "Enter" && cur) show(cur.s, +e.target.value); };
+window.onresize = () => cur && fit();
+document.onkeydown = e => {
+  if (e.key === "Enter" && e.target.id === "q" && hits.length) { e.preventDefault(); return e.shiftKey ? $("hprev").click() : $("hnext").click(); }
+  if (e.key === "Enter" && e.target.tagName !== "INPUT" && hits.length) return e.shiftKey ? $("hprev").click() : $("hnext").click();
+  if (e.target.tagName === "INPUT" || !cur) return;
+  if (e.key === "ArrowLeft") step(-1);
+  else if (e.key === "ArrowRight") step(1);
+  else if (e.key === "+" || e.key === "=") $("zin").click();
+  else if (e.key === "-") $("zout").click();
+  else if (e.key === "0") fit();
+};
+
+let timer;
+$("q").oninput = () => { clearTimeout(timer); timer = setTimeout(search, 200); };
+$("clr").onclick = e => { e.preventDefault(); $("q").value = ""; search(); $("q").focus(); };
+$("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); };
+sch.onchange = search;
+kind.onchange = search;
+$("exact").onchange = search;
+render();
+}
+
+// ---- веб-версия: база из файла-пакета (web.py) в памяти браузера, IndexedDB
+const $$ = id => document.getElementById(id);
+const db = () => new Promise((ok, no) => { const r = indexedDB.open("schemes", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const idb = (d, mode, f) => new Promise((ok, no) => { const t = d.transaction("f", mode), q = f(t.objectStore("f")); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); });
+
+async function load(file, pwd, prog) {
+  const u32 = (b, o) => new DataView(b).getUint32(o, true), td = new TextDecoder();
+  const head = await file.slice(0, 28).arrayBuffer();
+  if (td.decode(head.slice(0, 5)) !== "SCHV1") throw "Это не файл базы схем.";
+  const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(pwd), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: head.slice(8, 24), iterations: u32(head, 24) }, raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const d = await db();
+  for (let pos = 28, first = true; pos < file.size; first = false) {
+    const h = await file.slice(pos, pos + 16).arrayBuffer(), n = u32(h, 12);
+    let pt;
+    try { pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: h.slice(0, 12) }, key, await file.slice(pos + 16, pos + 16 + n).arrayBuffer()); }
+    catch (e) { throw first ? "Неверный пароль." : "Файл базы повреждён."; }
+    if (first) await idb(d, "readwrite", s => s.clear());   // старую базу — только после верного пароля
+    const ln = new DataView(pt).getUint16(0, true), name = td.decode(pt.slice(2, 2 + ln)), body = pt.slice(2 + ln);
+    await idb(d, "readwrite", s => s.put(name === "data.json" ? td.decode(body) : new Blob([body], { type: "image/png" }), name));
+    pos += 16 + n; prog(pos / file.size);
+  }
+  await idb(d, "readwrite", s => s.put(Date.now(), "ok"));   // отметка: база загружена целиком
+}
+
+function setup(has) {
+  $$("setup").hidden = false; $$("sno").hidden = !has;
+  $$("sno").onclick = () => { $$("setup").hidden = true; };
+  $$("sform").onsubmit = async e => {
+    e.preventDefault();
+    const f = $$("sfile").files[0];
+    if (!f) return $$("serr").textContent = "Выберите файл базы.";
+    $$("serr").textContent = ""; $$("sgo").disabled = true; $$("sbar").hidden = false;
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      await load(f, $$("spwd").value, p => $$("sbar").value = p);
+      location.reload();
+    } catch (err) { $$("serr").textContent = typeof err === "string" ? err : "Не удалось загрузить: " + err; $$("sgo").disabled = false; $$("sbar").hidden = true; }
+  };
+}
+
+(async () => {
+  if (window.DATA) return main(window.DATA);   // установщик для ПК и APK: база рядом, в data.js
+  $$("base").hidden = false;
+  $$("base").onclick = () => setup(true);
+  try {
+    const d = await db();
+    if (await idb(d, "readonly", s => s.get("ok"))) {
+      const data = JSON.parse(await idb(d, "readonly", s => s.get("data.json")));
+      let last = null;
+      IMG = p => idb(d, "readonly", s => s.get(p)).then(b => { if (last) URL.revokeObjectURL(last); return last = b ? URL.createObjectURL(b) : p; });
+      return main(data);
+    }
+  } catch (e) { console.error(e); }
+  setup(false);
+})();
+</script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
