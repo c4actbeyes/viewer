@@ -1,4 +1,4 @@
-const C = "a89c9f83d4", FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
+const C = "3ecf927b43", FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.oninstall = e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); };
 self.onactivate = e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 // из памяти сразу, а новую версию — в фоне (подхватится при следующем запуске)
