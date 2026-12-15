@@ -483,6 +483,7 @@ async function load(file, pwd, prog) {
   const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(pwd), "PBKDF2", false, ["deriveKey"]);
   const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: head.slice(8, 24), iterations: u32(head, 24) }, raw, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
   const d = await db();
+  // картинки храним байтами, не Blob: Safari (WebKit) не всегда умеет класть Blob в IndexedDB
   for (let pos = 28, first = true; pos < file.size; first = false) {
     const h = await file.slice(pos, pos + 16).arrayBuffer(), n = u32(h, 12);
     let pt;
@@ -490,7 +491,7 @@ async function load(file, pwd, prog) {
     catch (e) { throw first ? "Неверный пароль." : "Файл базы повреждён."; }
     if (first) await idb(d, "readwrite", s => s.clear());   // старую базу — только после верного пароля
     const ln = new DataView(pt).getUint16(0, true), name = td.decode(pt.slice(2, 2 + ln)), body = pt.slice(2 + ln);
-    await idb(d, "readwrite", s => s.put(name === "data.json" ? td.decode(body) : new Blob([body], { type: "image/png" }), name));
+    await idb(d, "readwrite", s => s.put(name === "data.json" ? td.decode(body) : body, name));
     pos += 16 + n; prog(pos / file.size);
   }
   await idb(d, "readwrite", s => s.put(Date.now(), "ok"));   // отметка: база загружена целиком
@@ -521,7 +522,7 @@ function setup(has) {
     if (await idb(d, "readonly", s => s.get("ok"))) {
       const data = JSON.parse(await idb(d, "readonly", s => s.get("data.json")));
       let last = null;
-      IMG = p => idb(d, "readonly", s => s.get(p)).then(b => { if (last) URL.revokeObjectURL(last); return last = b ? URL.createObjectURL(b) : p; });
+      IMG = p => idb(d, "readonly", s => s.get(p)).then(b => { if (last) URL.revokeObjectURL(last); return last = b ? URL.createObjectURL(b instanceof Blob ? b : new Blob([b], { type: "image/png" })) : p; });
       return main(data);
     }
   } catch (e) { console.error(e); }
