@@ -62,6 +62,14 @@
   .row .x i { font-style:normal; color:var(--mute); font-family:Consolas, "Roboto Mono", monospace; font-size:11.5px; }
   .tag { display:inline-block; font-size:11px; color:var(--mute); border:1px solid var(--line); border-radius:10px; padding:0 7px; margin:3px 4px 0 0; }
   .cnt { display:inline-block; font-size:11px; font-weight:700; color:var(--acc); background:var(--acc2); border-radius:9px; padding:0 7px; margin-left:6px; vertical-align:1px; }
+  details > summary { list-style:none; }
+  details > summary::-webkit-details-marker { display:none; }
+  .run .num { width:auto; min-width:56px; }
+  .run .t::after { content:"▸"; margin-left:8px; color:var(--mute); }
+  details[open] > .run .t::after { content:"▾"; }
+  details > .row:not(.run) { padding-left:26px; background:var(--raise); }
+  #flt { display:flex; flex-wrap:wrap; gap:6px; padding:8px 14px 0; background:var(--raise); }
+  #flt button { font-size:12px; padding:3px 10px; border-radius:12px; background:var(--acc2); color:var(--acc); border:1px solid var(--acc); }
   .grp { padding:10px 14px 6px; font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--mute); background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
 
   #view { display:flex; flex-direction:column; min-width:0; min-height:0; }
@@ -147,6 +155,7 @@
   <button id="theme" title="Светлая / тёмная тема"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
 </header>
 <aside id="side">
+  <div id="flt" hidden></div>
   <div id="info"></div>
   <div id="list"></div>
 </aside>
@@ -186,11 +195,14 @@ const S = DATA.schemes;              // [{name, sheets:[[код, наимено�
 const $ = id => document.getElementById(id);
 // Кириллица, похожая на латиницу (КМ ↔ KM), и регистр приводятся к одному виду и в запросе, и в базе.
 const LOOK = { А:"A", В:"B", Е:"E", Ё:"E", К:"K", М:"M", Н:"H", О:"O", Р:"P", С:"C", Т:"T", Х:"X", У:"Y" };
-const norm = s => s.toUpperCase().replace(/[АВЕЁКМНОРСТХУ]/g, c => LOOK[c]).replace(/\s+/g, " ").trim();
+const norm = s => s.toUpperCase().replace(/[АВЕЁКМНОРСТХУ]/g, c => LOOK[c]).replace(/№\s*/g, "").replace(/\s+/g, " ").trim();  // «насос №2» = «насос 2»
 const zone = (x, y) => Math.min(Math.floor(x / 100), 9) + "ABCDEFGH"[Math.min(Math.floor((1000 - y) / 125), 7)];
-console.assert(zone(50, 990) === "0A" && zone(950, 10) === "9H" && norm("км1 ") === "KM1");
+console.assert(zone(50, 990) === "0A" && zone(950, 10) === "9H" && norm("км1 ") === "KM1" && norm("Насос №2") === norm("насос 2"));
+// запрос: «QF 12» → «QF12» (короткие латинские буквы + число — это обозначение)
+const query = s => norm(s).replace(/\b([A-Z]{1,3}) (?=\d)/g, "$1");
+console.assert(query("qf 12") === "QF12" && query("км 3") === "KM3" && query("насос 2") === "HACOC 2");
 
-S.forEach(s => s.n = s.t.map(r => norm(r[3])));
+S.forEach(s => { s.n = s.t.map(r => norm(r[3])); s.nn = s.sheets.map(x => norm((x[1] || "") + " " + (x[0] || ""))); });
 const sch = $("sch");
 sch.innerHTML = `<option value="-1">Все схемы</option>` + S.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.name)}</option>`).join("");
 const kind = $("kind"), kcount = DATA.kinds.map((_, i) => S.reduce((n, s) => n + s.sheets.filter(x => x[2].includes(i)).length, 0));
@@ -214,7 +226,7 @@ function at(t, q, exact) {
 console.assert(at("1-QF1", "QF1", true) < 0 && at("QF12", "QF1", true) < 0 && at("QF1 25A", "QF1", true) === 0 && at("QF12", "QF1", false) === 0);
 
 function search() {
-  const q0 = norm($("q").value);
+  const q0 = query($("q").value);
   $("sbox").classList.toggle("has", !!q0);
   find(q0);
   // на бирке кабеля спереди бывает номер, на листе его нет
@@ -227,24 +239,40 @@ function search() {
 }
 
 function find(q) {
-  const only = +sch.value, exact = $("exact").checked, by = new Map();
+  const only = +sch.value, exact = $("exact").checked, by = new Map(), words = q.split(" ");
+  // отдельное число — только целым числом: «насос 2» не найдёт «25A» и «220V»
+  const wt = words.map(w => /^\d+$/.test(w) ? (re => t => t.search(re))(new RegExp(`(?<!\\d)${w}(?!\\d)`)) : t => at(t, w, exact));
+  const all = t => wt.every(f => f(t) >= 0);
+  const span = t => { const ps = wt.map(f => f(t)); return (Math.max(...ps) - Math.min(...ps)) / 1000; };  // слова рядом — выше
   if (q) S.forEach((s, si) => {
     if (only >= 0 && si !== only) return;
     s.n.forEach((t, i) => {
       const p = at(t, q, exact);
-      if (p < 0 || !ok(si, s.t[i][0])) return;
-      // ранг: точное совпадение, затем совпадение с начала слова, затем любое
-      const rank = t === q ? 0 : (p === 0 || /[\s\-\/.:(]/.test(t[p - 1])) ? 1 : 2, r = s.t[i], key = si + "/" + r[0];
-      if (!by.has(key)) by.set(key, { s: si, l: r[0], rank, hits: [] });
+      if ((p < 0 && (words.length < 2 || !all(t))) || !ok(si, s.t[i][0])) return;
+      // ранг: точное совпадение, с начала слова, любое место, все слова вразброс
+      const rank = p < 0 ? 3 + span(t) : t === q ? 0 : (p === 0 || /[\s\-\/.:(]/.test(t[p - 1])) ? 1 : 2, r = s.t[i], key = si + "/" + r[0];
+      if (!by.has(key)) by.set(key, { s: si, l: r[0], rank, nm: all(s.nn[r[0] - 1]) ? 0 : 1, hits: [] });
       const g = by.get(key); g.rank = Math.min(g.rank, rank); g.hits.push({ s: si, r, rank });
     });
   });
-  groups = [...by.values()].sort((a, b) => a.rank - b.rank || a.s - b.s || a.l - b.l);
+  groups = [...by.values()].sort((a, b) => a.nm - b.nm || a.rank - b.rank || a.s - b.s || a.l - b.l);
   groups.forEach(g => g.hits.sort((a, b) => a.rank - b.rank || b.r[2] - a.r[2] || a.r[1] - b.r[1]));  // на листе: сверху вниз, слева направо
   hits = groups.flatMap(g => g.hits);
 }
 
+function chips() {   // включённые фильтры — видно, почему чего-то нет; × снимает
+  const c = [];
+  if (+sch.value >= 0) c.push(["sch", "Схема " + (+sch.value + 1)]);
+  if (+kind.value >= 0) c.push(["kind", DATA.kinds[+kind.value]]);
+  if ($("exact").checked) c.push(["exact", "Целиком"]);
+  $("flt").hidden = !c.length;
+  $("flt").innerHTML = c.map(([f, t]) => `<button data-f="${f}" title="Снять фильтр">${esc(t)} ×</button>`).join("");
+}
+$("flt").onclick = e => { const f = e.target.dataset.f; if (!f) return;
+  if (f === "exact") $("exact").checked = false; else $(f).value = "-1";
+  search(); };
 function render() {
+  chips();
   const list = $("list"), q = $("q").value.trim(), only = +sch.value;
   if (!q) {   // без запроса — оглавление листов
     let h = "", n = 0;
@@ -253,13 +281,24 @@ function render() {
       const m = s.sheets.filter((_, k) => ok(si, k + 1)).length;
       if (!m) return;
       h += `<div class="grp">${si + 1}. ${esc(s.name)} · ${m} лист.</div>`;
-      s.sheets.forEach(([code, name], k) => { if (!ok(si, k + 1)) return; n++;
-        h += `<div class="row" data-s="${si}" data-l="${k + 1}"><div class="num">${k + 1}</div><div class="body"><div class="t">${esc(name || "—")}</div><div class="m mono">${esc(code || "")}</div><div>${s.sheets[k][2].map(i => `<span class="tag">${esc(DATA.kinds[i])}</span>`).join("")}</div></div></div>`; });
+      const row = k => { const [code, name, kk] = s.sheets[k];
+        return `<div class="row" data-s="${si}" data-l="${k + 1}"><div class="num">${k + 1}</div><div class="body"><div class="t">${esc(name || "—")}</div><div class="m mono">${esc(code || "")}</div><div>${kk.map(i => `<span class="tag">${esc(DATA.kinds[i])}</span>`).join("")}</div></div></div>`; };
+      // подряд идущие листы одного шкафа (то же наименование и обозначение) — одной раскрывающейся строкой
+      const ks = s.sheets.map((_, k) => k).filter(k => ok(si, k + 1));
+      for (let a = 0; a < ks.length;) {
+        let b = a; const key = x => s.sheets[x][0] + "|" + s.sheets[x][1];
+        while (b + 1 < ks.length && ks[b + 1] === ks[b] + 1 && key(ks[b + 1]) === key(ks[a])) b++;
+        n += b - a + 1;
+        if (b === a) h += row(ks[a]);
+        else { const [code, name] = s.sheets[ks[a]];
+          h += `<details><summary class="row run"><div class="num">${ks[a] + 1}–${ks[b] + 1}</div><div class="body"><div class="t">${esc(name || "—")}<span class="cnt">${b - a + 1}</span></div><div class="m mono">${esc(code || "")}</div></div></summary>${ks.slice(a, b + 1).map(row).join("")}</details>`; }
+        a = b + 1;
+      }
     });
     $("info").textContent = `Листов: ${n}. Введите текст для поиска.`;
     list.innerHTML = h;
   } else {
-    $("info").textContent = (alt && hits.length ? `«${norm(q)}» на листах нет, показано «${alt}». ` : "") +
+    $("info").textContent = (alt && hits.length ? `«${query(q)}» на листах нет, показано «${alt}». ` : "") +
       (hits.length ? `Найдено ${hits.length} надп. на ${groups.length} лист.` + (groups.length > MAXG ? ` Показаны первые ${MAXG} листов — уточните запрос.` : "") : "Ничего не найдено.");
     let first = 0;
     list.innerHTML = groups.slice(0, MAXG).map(g => {
@@ -272,7 +311,7 @@ function render() {
 }
 
 $("list").onclick = e => {
-  const row = e.target.closest(".row"); if (!row) return;
+  const row = e.target.closest(".row"); if (!row || !row.dataset.s) return;   // строка-группа просто раскрывается
   if (row.dataset.i !== undefined) go(+row.dataset.i);
   else show(+row.dataset.s, +row.dataset.l);
 };
@@ -293,7 +332,7 @@ function highlight() {
   document.querySelectorAll(".row.on").forEach(r => r.classList.remove("on"));
   if (!cur) return;
   const r = document.querySelector(`.row[data-s="${cur.s}"][data-l="${cur.sheet}"]`);
-  if (r) { r.classList.add("on"); r.scrollIntoView({ block: "nearest" }); }
+  if (r) { const d = r.closest("details"); if (d) d.open = true; r.classList.add("on"); r.scrollIntoView({ block: "nearest" }); }
 }
 
 // ---- просмотр листа: масштаб колесом, перетаскивание мышью
