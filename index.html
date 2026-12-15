@@ -70,9 +70,13 @@
   details > summary { list-style:none; }
   details > summary::-webkit-details-marker { display:none; }
   .run .num { width:auto; min-width:56px; }
-  .run .t::after { content:"▸"; margin-left:8px; color:var(--mute); }
-  details[open] > .run .t::after { content:"▾"; }
-  details > .row:not(.run) { padding-left:26px; background:var(--raise); }
+  .run { align-items:center; }
+  .chev { flex:none; width:32px; height:32px; border-radius:50%; display:grid; place-items:center; background:var(--soft); color:var(--ink); transition:transform .15s; }
+  details[open] > .run { border-color:var(--acc); }
+  details[open] > .run .chev { transform:rotate(90deg); background:var(--acc); color:var(--acc-ink); }
+  details[open] { position:relative; padding-bottom:6px; }
+  details[open]::before { content:""; position:absolute; left:10px; top:64px; bottom:12px; border-left:2px solid var(--acc); }   /* линия: эти листы внутри группы */
+  details > .row:not(.run) { margin-left:22px; }
   #flt { display:flex; flex-wrap:wrap; gap:6px; padding:8px 14px 0; background:var(--raise); }
   #flt button { font-size:12px; padding:3px 10px; border-radius:12px; background:var(--acc2); color:var(--acc); border:1px solid var(--acc); }
   .grp { margin:0 -12px; padding:12px 14px 6px; font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.5px; color:var(--mute); background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
@@ -296,7 +300,7 @@ function render() {
         n += b - a + 1;
         if (b === a) h += row(ks[a]);
         else { const [code, name] = s.sheets[ks[a]];
-          h += `<details><summary class="row run"><div class="num">${ks[a] + 1}–${ks[b] + 1}</div><div class="body"><div class="t">${esc(name || "—")}<span class="cnt">${b - a + 1}</span></div><div class="m mono">${esc(code || "")}</div></div></summary>${ks.slice(a, b + 1).map(row).join("")}</details>`; }
+          h += `<details><summary class="row run"><div class="num">${ks[a] + 1}–${ks[b] + 1}</div><div class="body"><div class="t">${esc(name || "Без наименования")}<span class="cnt">${b - a + 1}</span></div><div class="m mono">${esc(code || "")}</div></div><span class="chev"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></summary>${ks.slice(a, b + 1).map(row).join("")}</details>`; }
         a = b + 1;
       }
     });
