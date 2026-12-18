@@ -215,8 +215,9 @@ S.forEach(s => { s.n = s.t.map(r => norm(r[3])); s.nn = s.sheets.map(x => norm((
 const sch = $("sch");
 sch.innerHTML = `<option value="-1">Все схемы</option>` + S.map((s, i) => `<option value="${i}">${i + 1}. ${esc(s.name)}</option>`).join("");
 const kind = $("kind"), kcount = DATA.kinds.map((_, i) => S.reduce((n, s) => n + s.sheets.filter(x => x[2].includes(i)).length, 0));
-kind.innerHTML = `<option value="-1">Все разделы</option>` + DATA.kinds.map((k, i) => kcount[i] ? `<option value="${i}">${esc(k)} (${kcount[i]})</option>` : "").join("");
-const ok = (si, l) => { const k = +kind.value; return k < 0 || S[si].sheets[l - 1][2].includes(k); };  // лист в выбранном разделе
+const EMPTY = DATA.kinds.indexOf("Пустые листы");  // пустые листы скрыты, номера остальных не сдвигаются
+kind.innerHTML = `<option value="-1">Все разделы</option>` + DATA.kinds.map((k, i) => kcount[i] && i !== EMPTY ? `<option value="${i}">${esc(k)} (${kcount[i]})</option>` : "").join("");
+const ok = (si, l) => { const k = +kind.value, kk = S[si].sheets[l - 1][2]; return !kk.includes(EMPTY) && (k < 0 || kk.includes(k)); };  // лист в выбранном разделе
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" })[c]); }
 
 let hits = [], groups = [], cur = null, alt = "", hi = -1;  // hits — по порядку листов; hi — текущее совпадение
