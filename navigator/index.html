@@ -235,16 +235,16 @@ function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", "
 
 // ---- экран оператора в рамке #scr: связь только сообщениями, у файлов на диске прямого доступа к рамке нет
 const scr = $("scr"), TAP = DATA.screen ?? -1;   // номер схемы, к которой нарисован экран; в старой базе его нет
-let LINK = null, deep = false;   // LINK: {лист: {надпись: [[объект, сигнал]]}}; deep: на экране открыт лист
+let LINK = null, deep = false;   // LINK: {схема: {лист: {надпись: [[экран, объект, сигнал]]}}}; deep: на экране открыт лист или список
 const tell = m => scr.contentWindow.postMessage(m, "*");
 function mode(on) { scr.hidden = !on; if (on) scr.focus(); }
 function onscr() {   // кнопка «На экране»: объекты нажатой надписи, а без неё — всего листа
-  const b = $("onscr"), sh = LINK && cur && cur.s === TAP && LINK[cur.sheet];
+  const b = $("onscr"), sh = LINK && cur && (LINK[cur.s] || {})[cur.sheet];
   b.hidden = !sh; if (!sh) return [];
   const key = focusOn && focusOn[3].trim().split("(")[0], one = key && sh[key];
-  const all = one || [...new Map(Object.values(sh).flat().map(x => [x[0], [x[0], -1]])).values()];
+  const all = one || [...new Map(Object.values(sh).flat().map(x => [x.slice(0, -1).join(), [...x.slice(0, -1), -1]])).values()];
   b.textContent = one ? "На экране: " + key : `На экране (${all.length})`;
-  b.title = one ? key : "Лист 5·" + cur.sheet;
+  b.title = one ? key : `Лист ${cur.s + 1}·${cur.sheet}`;
   return all;
 }
 
@@ -512,13 +512,15 @@ $("onscr").onclick = () => { mode(true); tell({ pick: onscr(), title: $("onscr")
 window.addEventListener("message", e => {
   if (e.source !== scr.contentWindow) return;
   const m = e.data;
-  if (m.links) { LINK = m.links; $("mode").hidden = false; tell({ theme: document.documentElement.dataset.theme }); nav(); }
+  if (m.links) { LINK = m.all || { [TAP]: m.links };   // в старой базе один экран
+    $("mode").hidden = false; tell({ theme: document.documentElement.dataset.theme }); nav(); }
   if (m.deep !== undefined) deep = m.deep;
   if (m.theme) document.documentElement.dataset.theme = m.theme;
   if (m.schemes) mode(false);
-  if (m.sheet) {   // с экрана: лист схемы 5 и надпись на нём
+  if (m.sheet) {   // с экрана: лист схемы и надпись на нём
+    const si = m.scheme ?? TAP;
     mode(false); kind.value = sch.value = "-1"; $("exact").checked = !!m.mark; $("q").value = m.mark || ""; search();
-    show(TAP, m.sheet, (hits.find(h => h.s === TAP && h.r[0] === m.sheet) || {}).r);
+    show(si, m.sheet, (hits.find(h => h.s === si && h.r[0] === m.sheet) || {}).r);
   }
 });
 render();
