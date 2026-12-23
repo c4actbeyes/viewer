@@ -249,6 +249,15 @@ function onscr() {   // кнопка «На экране»: объекты на�
 }
 
 let hits = [], groups = [], cur = null, alt = "", hi = -1;  // hits — по порядку листов; hi — текущее совпадение
+let HERE = null;   // переход с экрана: {s, l: листы того же шкафа}; QF1 соседнего шкафа — уже другой автомат
+function cabinet(si, l) {   // листы с тем же обозначением и наименованием; без подписи — если с обеих сторон один шкаф
+  const x = S[si].sheets, has = i => x[i] && x[i][0], id = i => {
+    if (has(i)) return x[i][0] + "|" + x[i][1];
+    let a = i, b = i; while (a >= 0 && !has(a)) a--; while (b < x.length && !has(b)) b++;
+    return has(a) && has(b) && id(a) === id(b) ? id(a) : "лист " + i; };
+  const k = id(l - 1);
+  return { s: si, l: new Set(x.map((_, i) => i + 1).filter(n => id(n - 1) === k)) };
+}
 const MAXG = 300;   // листов в списке
 const SEP = " ,;:()/";  // границы обозначения для «целиком» (дефис не граница: 1-QF1 ≠ QF1)
 
@@ -283,10 +292,10 @@ function find(q) {
   const all = t => wt.every(f => f(t) >= 0);
   const span = t => { const ps = wt.map(f => f(t)); return (Math.max(...ps) - Math.min(...ps)) / 1000; };  // слова рядом — выше
   if (q) S.forEach((s, si) => {
-    if (only >= 0 && si !== only) return;
+    if ((only >= 0 && si !== only) || (HERE && HERE.s !== si)) return;
     s.n.forEach((t, i) => {
       const p = at(t, q, exact);
-      if ((p < 0 && (words.length < 2 || !all(t))) || !ok(si, s.t[i][0])) return;
+      if ((p < 0 && (words.length < 2 || !all(t))) || !ok(si, s.t[i][0]) || (HERE && !HERE.l.has(s.t[i][0]))) return;
       // ранг: точное совпадение, с начала слова, любое место, все слова вразброс
       const rank = p < 0 ? 3 + span(t) : t === q ? 0 : (p === 0 || /[\s\-\/.:(]/.test(t[p - 1])) ? 1 : 2, r = s.t[i], key = si + "/" + r[0];
       if (!by.has(key)) by.set(key, { s: si, l: r[0], rank, nm: all(s.nn[r[0] - 1]) ? 0 : 1, hits: [] });
@@ -300,6 +309,7 @@ function find(q) {
 
 function chips() {   // включённые фильтры — видно, почему чего-то нет; × снимает
   const c = [];
+  if (HERE) c.push(["here", "Только этот шкаф"]);
   if (+sch.value >= 0) c.push(["sch", "Схема " + (+sch.value + 1)]);
   if (+kind.value >= 0) c.push(["kind", DATA.kinds[+kind.value]]);
   if ($("exact").checked) c.push(["exact", "Целиком"]);
@@ -307,7 +317,7 @@ function chips() {   // включённые фильтры — видно, по
   $("flt").innerHTML = c.map(([f, t]) => `<button data-f="${f}" title="Снять фильтр">${esc(t)} ×</button>`).join("");
 }
 $("flt").onclick = e => { const f = e.target.dataset.f; if (!f) return;
-  if (f === "exact") $("exact").checked = false; else $(f).value = "-1";
+  if (f === "here") HERE = null; else if (f === "exact") $("exact").checked = false; else $(f).value = "-1";
   search(); };
 function render() {
   chips();
@@ -469,7 +479,7 @@ console.assert(nearest([[1, 100, 500, "KA20"], [1, 300, 500, "QF14"]], 0.1 * W +
 function tapLabel(cx, cy) {
   const r = nearest(labels(cur.s, cur.sheet), (cx - tx) / k, (cy - ty) / k, Math.max(24 / k, 8 * W / 2363));
   if (!r) return;
-  $("q").value = r[3].trim();
+  HERE = null; $("q").value = r[3].trim();
   $("exact").checked = true;
   search();
   focusOn = r; hi = hits.findIndex(h => h.r === r); nav(); markers();
@@ -501,8 +511,8 @@ document.onkeydown = e => {
 };
 
 let timer;
-$("q").oninput = () => { clearTimeout(timer); timer = setTimeout(search, 200); };
-$("clr").onclick = e => { e.preventDefault(); $("q").value = ""; search(); $("q").focus(); };
+$("q").oninput = () => { HERE = null; clearTimeout(timer); timer = setTimeout(search, 200); };
+$("clr").onclick = e => { e.preventDefault(); HERE = null; $("q").value = ""; search(); $("q").focus(); };
 $("theme").onclick = () => { const t = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); tell({ theme: t }); };
 sch.onchange = search;
 kind.onchange = search;
@@ -519,7 +529,7 @@ window.addEventListener("message", e => {
   if (m.schemes) mode(false);
   if (m.sheet) {   // с экрана: лист схемы и надпись на нём
     const si = m.scheme ?? TAP;
-    mode(false); kind.value = sch.value = "-1"; $("exact").checked = !!m.mark; $("q").value = m.mark || ""; search();
+    mode(false); kind.value = sch.value = "-1"; $("exact").checked = !!m.mark; $("q").value = m.mark || ""; HERE = m.mark ? cabinet(si, m.sheet) : null; search();
     show(si, m.sheet, (hits.find(h => h.s === si && h.r[0] === m.sheet) || {}).r);
   }
 });
